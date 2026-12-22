@@ -12,18 +12,6 @@ from editorial import guidance, relevance
 
 ZONE = ZoneInfo("America/New_York")
 LIMITS = {"Vulnerabilities": 3, "Stories": 3, "Research": 2, "Releases": 1, "Video": 1}
-CSS = """
-*{box-sizing:border-box}body{margin:auto;max-width:840px;padding:24px;background:#f7f6f0;color:#192e29;font:16px/1.5 system-ui}
-header,footer{border-block:1px solid #abbcb3;padding:14px 0}header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between}
-b{font-size:24px;letter-spacing:-1px}b:before{content:'◩ ';color:#dd542b}
-small,h2,summary{font: bold 12px/1.6 monospace;letter-spacing:1px;text-transform:uppercase;color:#286455}
-h1{font: bold clamp(32px,6vw,52px)/1.05 Georgia;margin:26px 0 10px;letter-spacing:-1.5px}
-h2{background:#153f36;color:white;padding:7px 12px;margin:26px 0 0}
-article{padding:16px 0;border-bottom:1px solid #c4ccc4;overflow-wrap:anywhere}
-a{color:inherit;text-decoration:none;font:bold 22px/1.18 Georgia}a:hover{text-decoration:underline}
-a:after{content:' ↗';color:#c24c23;font:18px system-ui}p{margin:6px 0}aside{padding:12px;background:#e3ece4;font-size:14px}
-summary{cursor:pointer}footer{margin-top:26px;font-size:14px}details{overflow-wrap:anywhere}
-"""
 
 
 def select(rows, day):
@@ -60,38 +48,87 @@ def select(rows, day):
     return groups
 
 
+SECTIONS = {
+    "Vulnerabilities": ("Patch watch", "#b23b30"),
+    "Stories": ("Security news", "#00695f"),
+    "Research": ("Inside the research", "#5846a4"),
+    "Releases": ("Tool updates", "#145b9b"),
+    "Video": ("Watch & learn", "#975013"),
+}
+TABLE = 'role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"'
+FONT = "font-family:Arial,Helvetica,sans-serif;overflow-wrap:anywhere;word-break:break-word;"
+LABEL = (
+    "font:bold 12px/18px Arial,sans-serif;letter-spacing:1px;text-transform:uppercase;"
+)
+
+
+def story(row, featured=False):
+    why, lesson = guidance(row)
+    color = SECTIONS[row["category"]][1]
+    url = e(row["url"])
+    summary = " ".join(row["summary"].split()).removesuffix(" [...]")
+    limit = 275 if featured else 175
+    if len(summary) > limit:
+        summary = summary[:limit].rsplit(" ", 1)[0].rstrip(".,") + "…"
+    size = "30px/35px" if featured else "21px/26px"
+    source = e(row["source"])
+    if featured:
+        source = "Lead story &nbsp; / &nbsp; " + source
+    action = (
+        f'<p style="margin:20px 0 6px"><a href="{url}" style="display:inline-block;padding:12px 18px;background:#103c39;color:#ffffff;font:bold 15px Arial,sans-serif;border-radius:6px;text-decoration:none">Read the story &nbsp; ↗</a></p>'
+        if featured
+        else ""
+    )
+    return f"""<tr><td bgcolor="#ffffff" style="{FONT}padding:21px 6%;border-bottom:1px solid #dce3e7">
+<div style="{LABEL}color:{color}">{source}</div>
+<h3 style="margin:6px 0 9px;font:bold {size} Georgia,serif"><a style="color:#12283b;text-decoration:none" href="{url}">{e(row["title"])} <span style="color:{color};font:16px Arial">↗</span></a></h3>
+<p style="margin:0 0 12px;font:16px/24px Arial,sans-serif;color:#384d5a">{e(summary)}</p>
+<p style="margin:0 0 12px;font:15px/22px Arial,sans-serif;color:#384d5a"><strong style="color:#12283b">Why this matters</strong> &nbsp;{e(why)}</p>
+<table {TABLE}><tr><td bgcolor="#ebf7f3" style="{FONT}border-left:3px solid #13927d;padding:11px 14px;color:#20493f;font-size:15px;line-height:22px"><strong style="color:#00695f">SOC takeaway</strong> &nbsp;{e(lesson)}</td></tr></table>{action}
+</td></tr>"""
+
+
 def render(groups, errors, day, now):
     count = sum(map(len, groups.values()))
     label = "Today so far" if day == now.date() else "Daily briefing"
-    page = f"""<!doctype html><html lang="en"><meta charset="utf-8">
+    lead = next(iter(groups.get("Stories", [])), None)
+    preview = e(lead["title"]) if lead else f"{count} security picks"
+    parts = [
+        f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-<title>Patchbreak · {day}</title><style>{CSS}</style><body>
-<header><b>Patchbreak</b><small>{label} / {now:%H:%M %Z}</small></header>
-<h1>{day:%A, %B %d}</h1><small>{day.year} &nbsp; / &nbsp; {count} picks &nbsp; / &nbsp; {sum(bool(v) for v in groups.values())} topics</small>"""
+<title>Patchbreak · {day}</title></head><body style="margin:0;padding:0;background:#eef2f4">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0">{preview}</div>
+<table {TABLE} bgcolor="#eef2f4"><tr><td align="center" style="padding:16px 0">
+<table {TABLE} align="center" bgcolor="#ffffff" style="max-width:660px;table-layout:fixed;text-align:left">
+<tr><td bgcolor="#10283a" style="{FONT}padding:25px 6%;border-top:6px solid #4ed9b6">
+<div style="{LABEL}color:#83ebd0">{label} &nbsp; / &nbsp; {count} picks</div>
+<h1 style="color:#ffffff;font:bold 40px/48px Arial,sans-serif;letter-spacing:-2px;margin:6px 0">Patch<span style="color:#65e3c4">break</span></h1>
+<div style="color:#d4e3ec;font:16px/23px Arial,sans-serif">{day:%A, %B %d, %Y}</div></td></tr>"""
+    ]
     if errors:
-        page += (
-            f"<details><summary>Partial coverage · {len(errors)} source warnings</summary>"
-            + "".join(f"<p>{e(x)}</p>" for x in errors)
-            + "</details>"
+        parts.append(
+            f'<tr><td bgcolor="#fff3dc" style="{FONT}padding:14px 6%;color:#754918">Partial coverage · {e(" · ".join(errors))}</td></tr>'
         )
     if not count:
-        page += "<p>No matching publications in the available feeds.</p>"
-    for k, items in groups.items():
-        if not items:
+        parts.append(
+            '<tr><td style="padding:24px">No matching publications in the available feeds.</td></tr>'
+        )
+    if lead:
+        parts.append(story(lead, True))
+    for key, items in groups.items():
+        remaining = [item for item in items if item is not lead]
+        if not remaining:
             continue
-        page += f"<h2>{k} / {len(items):02}</h2>"
-        for r in items:
-            s = " ".join(r["summary"].split())
-            if len(s) > 190:
-                s = s[:190].rsplit(" ", 1)[0] + "…"
-            why, lesson = guidance(r)
-            page += f"""<article><small>{e(r["source"])}</small><div><a href="{e(r["url"])}" rel="noreferrer">{e(r["title"])}</a></div><p>{e(s)}</p><aside><strong>Why this matters</strong> · {e(why)}<br><strong>SOC takeaway</strong> · {e(lesson)}</aside></article>"""
-
-    return (
-        page
-        + f"<footer>Collected {now:%b %d, %Y at %H:%M %Z} · Dates reflect publication, catalog addition or release update. Study notes use topic rules. Coverage depends on available feeds.</footer></body></html>"
-    )
+        title, color = SECTIONS[key]
+        parts.append(f"""<tr><td bgcolor="#f5f7fa" style="border-left:5px solid {color};padding:14px 5%">
+<h2 style="margin:0;font:bold 19px/26px Arial,sans-serif;color:{color}">{e(title)} &nbsp; <span style="font:14px Arial,sans-serif">/ {len(remaining):02}</span></h2></td></tr>""")
+        parts.extend(story(item) for item in remaining)
+    parts.append(f"""<tr><td bgcolor="#10283a" style="{FONT}padding:22px 6%;font-size:13px;line-height:20px;color:#d4e3ec">
+<strong style="color:#83ebd0">Patchbreak</strong> &nbsp; / &nbsp; Collected {now:%b %d, %Y at %H:%M %Z}<br>
+Dates reflect publication, catalog addition or release update. Study notes use topic rules.</td></tr>
+</table></td></tr></table></body></html>""")
+    return "".join(parts)
 
 
 def write(path, text):

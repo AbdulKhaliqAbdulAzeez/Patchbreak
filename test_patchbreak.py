@@ -151,3 +151,16 @@ class Briefing(unittest.TestCase):
         self.assertTrue(
             future_episode(self.day.replace(month=12, day=30), "Jan 2 news")
         )
+
+    def test_inbox_layout(self):
+        groups = select([self.row], self.day)
+        page = render(groups, [], self.day, self.now)
+        self.assertIn('role="presentation"', page)
+        self.assertIn("max-width:660px", page)
+        self.assertNotIn("<style>", page)
+        self.assertEqual(page.count("SOC takeaway"), 1)
+        self.assertIn("Read the story", page)
+        self.assertEqual(len(groups["Stories"]), 1)
+        self.assertNotIn(
+            "Read the story", render(select([], self.day), [], self.day, self.now)
+        )
