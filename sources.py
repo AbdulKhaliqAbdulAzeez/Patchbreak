@@ -147,12 +147,20 @@ def future_episode(day, title):
     )
     if not match:
         return False
-    month = (
-        ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].index(
-            match[1].lower()
-        )
-        + 1
-    )
+    month = [
+        "jan",
+        "feb",
+        "mar",
+        "apr",
+        "may",
+        "jun",
+        "jul",
+        "aug",
+        "sep",
+        "oct",
+        "nov",
+        "dec",
+    ].index(match[1].lower()) + 1
     try:
         episode = day.replace(month=month, day=int(match[2]))
     except ValueError:
@@ -260,11 +268,13 @@ def nvd(day):
             raise ValueError("incomplete NVD response")
 
 
-def collect(day):
+def collect(day, disabled=()):
     rows, errors = [], []
     with ThreadPoolExecutor(max_workers=10) as pool:
         jobs = {}
         for name in SOURCES:
+            if name in disabled:
+                continue
             records = (
                 kev(day)
                 if name == "CISA KEV"

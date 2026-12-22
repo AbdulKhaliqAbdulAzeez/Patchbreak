@@ -11,7 +11,7 @@ from pathlib import Path
 from editorial import guidance
 
 
-def compose(day, groups, errors, page, sender, recipient):
+def compose(day, groups, errors, page, sender, recipient, notes=()):
     msg = EmailMessage()
     msg["From"] = sender
     msg["To"] = recipient
@@ -35,6 +35,12 @@ def compose(day, groups, errors, page, sender, recipient):
                     "",
                 ]
             )
+            if item.get("notes"):
+                lines.append(item["notes"])
+            lines.extend(
+                f"Also in {name} · {link}" for name, link in item.get("also", [])
+            )
+    lines.extend(f"{heading} — {text}" for heading, text in notes)
     if not any(groups.values()):
         lines.append("No matching publications in the available feeds.")
     msg.set_content("\n".join(lines))
@@ -42,11 +48,13 @@ def compose(day, groups, errors, page, sender, recipient):
     return msg
 
 
-def deliver(day, groups, errors, page):
+def deliver(day, groups, errors, page, notes=()):
     config = json.loads(
         (Path(os.environ["CREDENTIALS_DIRECTORY"]) / "smtp.json").read_text()
     )
-    msg = compose(day, groups, errors, page, config["sender"], config["recipient"])
+    msg = compose(
+        day, groups, errors, page, config["sender"], config["recipient"], notes
+    )
     context = ssl.create_default_context()
     host, port = config["host"], int(config["port"])
     if port == 465:

@@ -1,0 +1,18 @@
+services:
+  patchbreak:
+    build: .
+    restart: unless-stopped
+    read_only: true
+    volumes:
+      - archives:/data
+      - ./preferences.json:/app/preferences.json:ro
+    environment:
+      CREDENTIALS_DIRECTORY: /run/secrets
+    secrets:
+      - source: smtp
+        target: smtp.json
+secrets:
+  smtp:
+    file: ./smtp.json
+volumes:
+  archives:
