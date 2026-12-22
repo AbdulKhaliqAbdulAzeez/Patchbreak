@@ -1,8 +1,19 @@
 [Unit]
-Description=Patchbreak daily security news
-After=graphical-session.target
+Description=Build and email yesterday's Patchbreak briefing
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/patchbreak/smtp.json
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/python3 %h/.local/lib/patchbreak/patchbreak.py --notify
-TimeoutStartSec=12h
+DynamicUser=yes
+StateDirectory=patchbreak
+StateDirectoryMode=0700
+LoadCredential=smtp.json:/etc/patchbreak/smtp.json
+ExecStart=/usr/bin/python3 -B /opt/patchbreak/patchbreak.py --output /var/lib/patchbreak --email
+TimeoutStartSec=5min
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+UMask=0077

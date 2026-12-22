@@ -65,3 +65,47 @@ class Briefing(unittest.TestCase):
         self.assertEqual(str(local_day("2026-03-08T04:59:59Z")), "2026-03-07")
         self.assertEqual(str(local_day("2026-03-09T03:59:59Z")), "2026-03-08")
         self.assertEqual(str(local_day("2026-11-02T04:59:59Z")), "2026-11-01")
+
+    def test_email(self):
+        from delivery import compose
+
+        groups = select([self.row], self.day)
+        page = render(groups, [], self.day, self.now)
+        msg = compose(
+            self.day, groups, [], page, "sender@example.org", "reader@example.org"
+        )
+        self.assertIn(self.row["url"], msg.get_body(("plain",)).get_content())
+        self.assertIn("&lt;script&gt;", msg.get_body(("html",)).get_content())
+        self.assertEqual(msg["To"], "reader@example.org")
+
+    def test_smtp(self):
+        import json
+        import os
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        from delivery import deliver
+
+        groups = select([self.row], self.day)
+        page = render(groups, [], self.day, self.now)
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.dict(os.environ, {"CREDENTIALS_DIRECTORY": folder}),
+            patch("delivery.smtplib.SMTP_SSL") as smtp,
+        ):
+            config = {
+                "host": "smtp.example.org",
+                "port": 465,
+                "sender": "a@example.org",
+                "recipient": "b@example.org",
+                "password": "dummy",
+            }
+            (Path(folder) / "smtp.json").write_text(json.dumps(config))
+            deliver(self.day, groups, [], page)
+            client = smtp.return_value
+            client.login.assert_called_once_with(config["sender"], config["password"])
+            client.send_message.assert_called_once()
+            self.assertEqual(
+                client.send_message.call_args.args[0]["To"], config["recipient"]
+            )

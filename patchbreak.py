@@ -1,7 +1,6 @@
 import argparse
 import os
 import re
-import subprocess
 import tempfile
 from datetime import date, datetime, timedelta
 from html import escape as e
@@ -112,14 +111,12 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--today", action="store_true")
     mode.add_argument("--date", type=date.fromisoformat)
-    parser.add_argument("--notify", action="store_true")
-    parser.add_argument(
-        "--output", type=Path, default=Path.home() / ".local/share/patchbreak"
-    )
+    parser.add_argument("--email", action="store_true")
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     now = datetime.now(ZONE)
     day = args.date or now.date() - timedelta(days=0 if args.today else 1)
-    out = args.output.resolve()
+    out = (args.output or Path.home() / ".local/share/patchbreak").resolve()
     out.mkdir(exist_ok=True, parents=True)
     rows, errors = collect(day)
     for error in errors:
@@ -135,25 +132,10 @@ def main():
     if not args.date:
         write(out / "latest.html", page)
     print(path)
-    if args.notify:
-        first = next(
-            (v[0]["title"] for v in groups.values() if v), "No matching stories"
-        )
-        result = subprocess.run(
-            [
-                "notify-send",
-                "-A",
-                "read=Read briefing",
-                "--",
-                f"Patchbreak · {day}",
-                e(first),
-            ],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        if result.stdout.strip() == "read":
-            subprocess.run(["xdg-open", str(path)], check=True)
+    if args.email:
+        from delivery import deliver
+
+        deliver(day, groups, errors, page)
 
 
 if __name__ == "__main__":
