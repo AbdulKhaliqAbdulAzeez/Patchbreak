@@ -10,7 +10,6 @@ from zoneinfo import ZoneInfo
 
 import sources
 from briefing import assist, history, settings, study
-from editorial import guidance
 from ranking import enrich, select
 
 ZONE = ZoneInfo("America/New_York")
@@ -29,7 +28,6 @@ LABEL = (
 
 
 def story(row, featured=False):
-    why, lesson = guidance(row)
     color = SECTIONS[row["category"]][1]
     url = e(row["url"])
     summary = " ".join(row["summary"].split()).removesuffix(" [...]")
@@ -56,8 +54,7 @@ def story(row, featured=False):
 <div style="{LABEL}color:{color}">{source}</div>
 <h3 style="margin:6px 0 9px;font:bold {size} Georgia,serif"><a style="color:#12283b;text-decoration:none" href="{url}">{e(row["title"])} <span style="color:{color};font:16px Arial">↗</span></a></h3>
 <p style="margin:0 0 12px;font:16px/24px Arial,sans-serif;color:#384d5a">{e(summary)}</p>{extra}
-<p style="margin:0 0 12px;font:15px/22px Arial,sans-serif;color:#384d5a"><strong style="color:#12283b">Why this matters</strong> &nbsp;{e(why)}</p>
-<table {TABLE}><tr><td bgcolor="#ebf7f3" style="{FONT}border-left:3px solid #13927d;padding:11px 14px;color:#20493f;font-size:15px;line-height:22px"><strong style="color:#00695f">SOC takeaway</strong> &nbsp;{e(lesson)}</td></tr></table>{action}
+{action}
 </td></tr>"""
 
 
@@ -75,7 +72,7 @@ def render(groups, errors, day, now, study_notes=(), theme="mint"):
 <table {TABLE} bgcolor="#eef2f4"><tr><td align="center" style="padding:16px 0">
 <table {TABLE} align="center" bgcolor="#ffffff" style="max-width:660px;table-layout:fixed;text-align:left">
 <tr><td bgcolor="#10283a" style="{FONT}padding:25px 6%;border-top:6px solid #4ed9b6">
-<div style="{LABEL}color:#83ebd0">{label} &nbsp; / &nbsp; {count} pick{'s' if count != 1 else ''}</div>
+<div style="{LABEL}color:#83ebd0">{label} &nbsp; / &nbsp; {count} pick{"s" if count != 1 else ""}</div>
 <h1 style="color:#ffffff;font:bold 40px/48px Arial,sans-serif;letter-spacing:-2px;margin:6px 0">Patch<span style="color:#65e3c4">break</span></h1>
 <div style="color:#d4e3ec;font:16px/23px Arial,sans-serif">{day:%A, %B %d, %Y}</div></td></tr>"""
     ]
@@ -85,11 +82,7 @@ def render(groups, errors, day, now, study_notes=(), theme="mint"):
             1,
             math.ceil(
                 sum(
-                    len(
-                        (
-                            " ".join([r["title"], r["summary"][:175], *guidance(r)])
-                        ).split()
-                    )
+                    len((" ".join([r["title"], r["summary"][:175]])).split())
                     for r in rows
                 )
                 / 200
@@ -131,7 +124,7 @@ def render(groups, errors, day, now, study_notes=(), theme="mint"):
         )
     parts.append(f"""<tr><td bgcolor="#10283a" style="{FONT}padding:22px 6%;font-size:13px;line-height:20px;color:#d4e3ec">
 <strong style="color:#83ebd0">Patchbreak</strong> &nbsp; / &nbsp; Collected {now:%b %d, %Y at %H:%M %Z}<br>
-Dates reflect publication, catalog addition or release update. Study notes use topic rules.</td></tr>
+Dates reflect publication, catalog addition or release update.</td></tr>
 </table></td></tr></table></body></html>""")
     page = "".join(parts)
     if theme == "indigo":

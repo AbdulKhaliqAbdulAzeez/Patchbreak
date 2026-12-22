@@ -8,8 +8,6 @@ from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 from pathlib import Path
 
-from editorial import guidance
-
 
 def compose(day, groups, errors, page, sender, recipient, notes=()):
     msg = EmailMessage()
@@ -23,15 +21,12 @@ def compose(day, groups, errors, page, sender, recipient, notes=()):
         if items:
             lines.extend(["", topic.upper()])
         for item in items:
-            why, lesson = guidance(item)
             lines.extend(
                 [
                     item["title"],
                     item["source"],
                     item["url"],
                     item["summary"][:190],
-                    f"Why this matters · {why}",
-                    f"SOC takeaway · {lesson}",
                     "",
                 ]
             )

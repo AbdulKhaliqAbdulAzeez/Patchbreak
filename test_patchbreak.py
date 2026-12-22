@@ -136,12 +136,17 @@ class Briefing(unittest.TestCase):
             self.assertIn("Release updated", next(feed(self.day, "Zeek"))["title"])
             self.assertEqual(list(feed(self.day, "John Hammond")), [])
 
-    def test_guidance(self):
-        from editorial import guidance
+    def test_compact_email(self):
+        from delivery import compose
 
-        why, lesson = guidance(self.row | {"title": "New phishing campaign"})
-        self.assertIn("email", why)
-        self.assertIn("sign-ins", lesson)
+        groups = select([self.row], self.day)
+        page = render(groups, [], self.day, self.now)
+        msg = compose(self.day, groups, [], page, "a@example.org", "b@example.org")
+        for part in msg.iter_parts():
+            body = part.get_content()
+            self.assertNotIn("Why this matters", body)
+            self.assertNotIn("SOC takeaway", body)
+            self.assertIn(self.row["url"], body)
 
     def test_stream_placeholders(self):
         from sources import future_episode
@@ -158,7 +163,6 @@ class Briefing(unittest.TestCase):
         self.assertIn('role="presentation"', page)
         self.assertIn("max-width:660px", page)
         self.assertNotIn("<style>", page)
-        self.assertEqual(page.count("SOC takeaway"), 1)
         self.assertIn("Read the story", page)
         self.assertEqual(len(groups["Stories"]), 1)
         self.assertNotIn(

@@ -8,7 +8,7 @@
   <a href="https://github.com/AbdulKhaliqAbdulAzeez/Patchbreak/issues">Issues</a>
 </p>
 
-Patchbreak runs on a Raspberry Pi or Linux machine and picks up to ten items from 40 sources each day. It covers vulnerabilities, security incidents, research, tool updates and videos. Each pick links to the original source and includes a short exercise to practice thinking like a security analyst.
+Patchbreak runs on a Raspberry Pi or Linux machine and picks up to ten items from 40 sources each day. It covers vulnerabilities, security incidents, research, tool updates and videos. Each pick links to the original source. A daily challenge follows the news.
 
 <details>
 <summary>Preview a sample briefing on desktop and mobile</summary>
