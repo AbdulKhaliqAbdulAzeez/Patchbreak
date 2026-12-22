@@ -109,3 +109,45 @@ class Briefing(unittest.TestCase):
             self.assertEqual(
                 client.send_message.call_args.args[0]["To"], config["recipient"]
             )
+
+    def test_enterprise_priority(self):
+        from editorial import relevance
+
+        base = self.row | {"source": "NVD", "category": "Vulnerabilities", "score": 10}
+        server = base | {"summary": "Microsoft Exchange server", "score": 9}
+        self.assertGreater(relevance(server), relevance(base))
+        self.assertEqual(server["score"], 9)
+
+    def test_summary_duplicate(self):
+        second = self.row | {
+            "title": "Another report",
+            "summary": "CVE-2026-1234",
+            "url": "https://other.example.org/",
+        }
+        self.assertEqual(len(select([self.row, second], self.day)["Stories"]), 1)
+
+    def test_release_update(self):
+        from unittest.mock import patch
+
+        from sources import feed
+
+        xml = b'<feed><entry><updated>2026-03-08T13:00:00Z</updated><title>v1</title><link href="https://example.org/v1"/></entry></feed>'
+        with patch("sources.fetch", return_value=xml):
+            self.assertIn("Release updated", next(feed(self.day, "Zeek"))["title"])
+            self.assertEqual(list(feed(self.day, "John Hammond")), [])
+
+    def test_guidance(self):
+        from editorial import guidance
+
+        why, lesson = guidance(self.row | {"title": "New phishing campaign"})
+        self.assertIn("email", why)
+        self.assertIn("sign-ins", lesson)
+
+    def test_stream_placeholders(self):
+        from sources import future_episode
+
+        self.assertTrue(future_episode(self.day, "Mar 12's news"))
+        self.assertFalse(future_episode(self.day, "Mar 8's news"))
+        self.assertTrue(
+            future_episode(self.day.replace(month=12, day=30), "Jan 2 news")
+        )

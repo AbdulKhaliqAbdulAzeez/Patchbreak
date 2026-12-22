@@ -30,6 +30,66 @@ FEEDS = {
         "Video",
         "https://www.youtube.com/feeds/videos.xml?channel_id=UClcE-kVhqyiHCcjYwcpfj9w",
     ),
+    "Google Threat Intelligence": (
+        "Research",
+        "https://cloudblog.withgoogle.com/topics/threat-intelligence/rss/",
+    ),
+    "CrowdStrike": ("Research", "https://www.crowdstrike.com/en-us/blog/feed/"),
+    "Unit 42": ("Research", "https://unit42.paloaltonetworks.com/feed/"),
+    "SentinelLabs": ("Research", "https://www.sentinelone.com/labs/feed/"),
+    "Recorded Future": ("Research", "https://www.recordedfuture.com/feed"),
+    "Elastic": ("Research", "https://www.elastic.co/security-labs/rss/feed.xml"),
+    "Rapid7": ("Research", "https://www.rapid7.com/blog/rss/"),
+    "KrebsOnSecurity": ("Stories", "https://krebsonsecurity.com/feed/"),
+    "Dark Reading": ("Stories", "https://www.darkreading.com/rss.xml"),
+    "SecurityWeek": ("Stories", "https://www.securityweek.com/feed/"),
+    "The Record": ("Stories", "https://therecord.media/feed"),
+    "CyberScoop": ("Stories", "https://cyberscoop.com/feed/"),
+    "UK NCSC": (
+        "Stories",
+        "https://www.ncsc.gov.uk/api/1/services/v1/all-rss-feed.xml",
+    ),
+    "CERT/CC": ("Stories", "https://www.kb.cert.org/vuls/atomfeed/"),
+    "CISA Advisories": (
+        "Stories",
+        "https://www.cisa.gov/cybersecurity-advisories/all.xml",
+    ),
+    "SANS ISC": ("Research", "https://isc.sans.edu/rssfeed.xml"),
+    "AWS Security": ("Research", "https://aws.amazon.com/blogs/security/feed/"),
+    "Google Cloud Security": (
+        "Research",
+        "https://cloudblog.withgoogle.com/products/identity-security/rss/",
+    ),
+    "Wiz": ("Research", "https://www.wiz.io/blog/rss.xml"),
+    "Black Hills Information Security": (
+        "Research",
+        "https://www.blackhillsinfosec.com/feed/",
+    ),
+    "The Cyber Mentor": (
+        "Video",
+        "https://www.youtube.com/feeds/videos.xml?channel_id=UC0ArlFuFYMpEewyRBzdLHiw",
+    ),
+    "Simply Cyber": (
+        "Video",
+        "https://www.youtube.com/feeds/videos.xml?channel_id=UCG-48Ki-b6W_siaUkukJOSw",
+    ),
+    "Sigma": ("Releases", "https://github.com/SigmaHQ/sigma/releases.atom"),
+    "Suricata": ("Releases", "https://github.com/OISF/suricata/releases.atom"),
+    "Wazuh": ("Releases", "https://github.com/wazuh/wazuh/releases.atom"),
+    "YARA": ("Releases", "https://github.com/VirusTotal/yara/releases.atom"),
+    "Velociraptor": (
+        "Releases",
+        "https://github.com/Velocidex/velociraptor/releases.atom",
+    ),
+    "Security Onion": (
+        "Releases",
+        "https://github.com/Security-Onion-Solutions/securityonion/releases.atom",
+    ),
+    "Wireshark": ("Releases", "https://github.com/wireshark/wireshark/releases.atom"),
+    "Black Hills Videos": (
+        "Video",
+        "https://www.youtube.com/feeds/videos.xml?channel_id=UCJ2U9Dq9NckqHMbcUupgF0A",
+    ),
 }
 SOURCES = (*FEEDS, "CISA KEV", "NVD")
 KEV = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
@@ -78,6 +138,29 @@ def local_day(raw):
     return dt.astimezone(NY).date()
 
 
+def future_episode(day, title):
+    # Some channels publish livestream placeholders days in advance.
+    match = re.search(
+        r"\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? +([0-9]{1,2})\b",
+        title,
+        re.IGNORECASE,
+    )
+    if not match:
+        return False
+    month = (
+        ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"].index(
+            match[1].lower()
+        )
+        + 1
+    )
+    try:
+        episode = day.replace(month=month, day=int(match[2]))
+    except ValueError:
+        return False
+    distance = (episode - day).days
+    return 0 < distance <= 60 or distance < -305
+
+
 def feed(day, source):
     category, url = FEEDS[source]
     root = ET.fromstring(fetch(url))
@@ -89,6 +172,9 @@ def feed(day, source):
             or node.findtext("{*}pubDate")
             or node.findtext("{*}date")
         )
+        updated = not raw and category == "Releases"
+        if updated:
+            raw = node.findtext("{*}updated")
         if not raw or local_day(raw.strip()) != day:
             continue
         link = next(
@@ -108,6 +194,10 @@ def feed(day, source):
                 or node.findtext(".//{*}description")
                 or ""
             )
+            if category == "Video" and future_episode(day, title):
+                continue
+            if updated:
+                title = f"{source} · Release updated · {title}"
             yield item(day, source, title, link.strip(), summary, category)
 
 
@@ -172,7 +262,7 @@ def nvd(day):
 
 def collect(day):
     rows, errors = [], []
-    with ThreadPoolExecutor(max_workers=len(SOURCES)) as pool:
+    with ThreadPoolExecutor(max_workers=10) as pool:
         jobs = {}
         for name in SOURCES:
             records = (

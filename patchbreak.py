@@ -8,15 +8,10 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
+from editorial import guidance, relevance
+
 ZONE = ZoneInfo("America/New_York")
 LIMITS = {"Vulnerabilities": 3, "Stories": 3, "Research": 2, "Releases": 1, "Video": 1}
-QUESTIONS = [
-    "Which assets are affected, and what fix does the vendor recommend?",
-    "Which details has the affected organization confirmed?",
-    "What evidence supports the researchers’ conclusion?",
-    "What changed for defenders in this release?",
-    "Which technique could you explain after watching?",
-]
 CSS = """
 *{box-sizing:border-box}body{margin:auto;max-width:840px;padding:24px;background:#f7f6f0;color:#192e29;font:16px/1.5 system-ui}
 header,footer{border-block:1px solid #abbcb3;padding:14px 0}header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between}
@@ -34,17 +29,17 @@ summary{cursor:pointer}footer{margin-top:26px;font-size:14px}details{overflow-wr
 def select(rows, day):
     seen = set()
     groups = {k: [] for k in LIMITS}
-    # Prioritize KEV and severity. Interleave publishers within other topics.
+    # Offer each publisher its highest-ranked slot before repeats.
     counts = {}
 
     def priority(row):
         name = row["source"]
-        counts[name] = counts.get(name, 0) + 1
-        if name == "CISA KEV":
-            return -100
-        return -row.get("score", 0) if name == "NVD" else counts[name]
+        repeat = counts.get(name, 0)
+        counts[name] = repeat + 1
+        return (0 if row["category"] == "Vulnerabilities" else repeat, -relevance(row))
 
-    for r in sorted(rows, key=priority):
+    ranked = sorted(rows, key=relevance, reverse=True)
+    for r in sorted(ranked, key=priority):
         k = r["category"]
         if r["date"] != str(day) or k not in groups or len(groups[k]) >= LIMITS[k]:
             continue
@@ -55,7 +50,9 @@ def select(rows, day):
         except ValueError:
             continue
         keys = {r["url"].split("?utm_")[0], r["title"].casefold()}
-        keys.update(re.findall(r"CVE-\d{4}-\d+", r["title"].upper()))
+        keys.update(
+            re.findall(r"CVE-\d{4}-\d+", (r["title"] + " " + r["summary"]).upper())
+        )
         if seen & keys:
             continue
         seen.update(keys)
@@ -80,7 +77,7 @@ def render(groups, errors, day, now):
         )
     if not count:
         page += "<p>No matching publications in the available feeds.</p>"
-    for (k, items), q in zip(groups.items(), QUESTIONS):
+    for k, items in groups.items():
         if not items:
             continue
         page += f"<h2>{k} / {len(items):02}</h2>"
@@ -88,11 +85,12 @@ def render(groups, errors, day, now):
             s = " ".join(r["summary"].split())
             if len(s) > 190:
                 s = s[:190].rsplit(" ", 1)[0] + "…"
-            page += f"""<article><small>{e(r["source"])}</small><div><a href="{e(r["url"])}" rel="noreferrer">{e(r["title"])}</a></div><p>{e(s)}</p></article>"""
-        page += f"<aside><strong>While reading</strong> · {q}</aside>"
+            why, lesson = guidance(r)
+            page += f"""<article><small>{e(r["source"])}</small><div><a href="{e(r["url"])}" rel="noreferrer">{e(r["title"])}</a></div><p>{e(s)}</p><aside><strong>Why this matters</strong> · {e(why)}<br><strong>SOC takeaway</strong> · {e(lesson)}</aside></article>"""
+
     return (
         page
-        + f"<footer>Collected {now:%b %d, %Y at %H:%M %Z} · Dates reflect publication or catalog addition. Coverage depends on available feeds.</footer></body></html>"
+        + f"<footer>Collected {now:%b %d, %Y at %H:%M %Z} · Dates reflect publication, catalog addition or release update. Study notes use topic rules. Coverage depends on available feeds.</footer></body></html>"
     )
 
 

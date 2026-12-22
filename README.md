@@ -1,6 +1,6 @@
 # Patchbreak
 
-A morning security briefing for Linux and Raspberry Pi OS. Read up to ten linked picks from yesterday, with a question for each section. Local previews require no account. Email delivery uses authenticated SMTP.
+A morning security briefing for Linux and Raspberry Pi OS. Read up to ten linked picks from yesterday, with a short explanation and a SOC exercise for each item. Local previews require no account. Email delivery uses authenticated SMTP.
 
 ## Try it
 
@@ -21,7 +21,9 @@ Run `sudo systemctl start patchbreak.service` to send yesterday's edition immedi
 
 ## Selection and limits
 
-See sources.py for the ten URLs. CISA catalog additions rank first, then new NVD disclosures by highest available CVSS v3/v4 base score of at least 7. Scores can change and do not establish exploitation. This product uses data from the NVD API but is not endorsed or certified by the NVD. Articles link to the reporting publisher. NVD entries prefer tagged vendor advisories. Remaining feeds rotate by publisher in feed order. Dates reflect publication or catalog addition, sometimes later than the incident. Empty sections disappear. Excerpts come from feeds and may be truncated.
+See [the source list](SOURCES.md) for the 40 endpoints. CISA catalog additions rank first, then new NVD disclosures by highest available CVSS v3/v4 base score of at least 7. Scores can change and do not establish exploitation. This product uses data from the NVD API but is not endorsed or certified by the NVD. Articles link to the reporting publisher. NVD entries prefer tagged vendor advisories. A match for a selected infrastructure platform in the description adds two ranking points without changing the displayed CVSS score. The keyword list in editorial.py is a relevance heuristic. It cannot tell which assets you own. Headlines mentioning zero-days, incidents and detection get priority, with a first pass across publishers before repeats. Shorts rank below longer videos. Duplicate checks use titles, links and CVE identifiers in titles and summaries. Different headlines can still cover the same incident.
+
+Each item includes rule-based study notes matched to the topic. These are general learning prompts, separate from the publisher excerpt. No AI service receives the articles. GitHub release entries without publication timestamps use their update dates and carry an explicit label. Video publication dates can precede scheduled broadcasts. Dates reflect publication or catalog addition, sometimes later than the incident. Empty sections disappear. Excerpts come from feeds and may be truncated.
 
 Partial failures appear in the edition. When errors leave no picks the command fails and keeps prior files. Check the date before relying on latest.html. There is no automatic multi-day backfill or late-story tracking.
 
