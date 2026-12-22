@@ -1,0 +1,8 @@
+[Unit]
+Description=Patchbreak daily security news
+After=graphical-session.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 %h/.local/lib/patchbreak/patchbreak.py --notify
+TimeoutStartSec=12h
