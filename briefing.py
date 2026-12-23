@@ -6,6 +6,7 @@ from http.client import HTTPException
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 from zoneinfo import ZoneInfo
 
+from editorial import headline, highlights
 from sources import SOURCES
 
 
@@ -78,57 +79,33 @@ def assist(row, model):
         print("Local model unavailable. Keeping publisher excerpt.")
 
 
-LESSONS = [
-    (
-        "Exposure",
-        "Does a high CVSS score prove that attackers used the flaw?",
-        "No. Check exploitation reports separately from severity.",
-    ),
-    (
-        "Telemetry",
-        "What would show that a downloaded program ran?",
-        "Look for a process creation event tied to the file and user.",
-    ),
-    (
-        "Attribution",
-        "Does a shared IP address identify an attacker?",
-        "No. Compare timing, infrastructure and behavior across multiple sources.",
-    ),
-    (
-        "Scope",
-        "Does one unusual login establish data theft?",
-        "No. Correlate it with resource access and export activity.",
-    ),
-    (
-        "EPSS",
-        "What does EPSS estimate?",
-        "The probability of exploitation in the wild within the next 30 days.",
-    ),
-    (
-        "Triage",
-        "Which local fact makes a vulnerability relevant?",
-        "An affected version in your inventory. Then check exposure and mitigations.",
-    ),
-    (
-        "Detection",
-        "How can you check whether a detection works?",
-        "Replay a safe known event and verify that the expected alert appears.",
-    ),
-]
+def challenge(row):
+    title = headline(row)
+    text = title.lower()
+    if row["category"] == "Vulnerabilities" or re.search(
+        "zero.day|patch|vulnerabilit", text
+    ):
+        q = "How would you check whether your organization is exposed?"
+        a = "Check the advisory against the versions and services you use. Confirm the fix with the service provider or your patch inventory, then check whether the affected feature is enabled."
+    elif re.search("breach|leak|data theft", text):
+        q = "What would distinguish access from data theft?"
+        a = "Correlate access records with exports and outbound transfers for the same account, time and data."
+    elif re.search("phishing|credential|password", text):
+        q = "What evidence could connect this incident to account misuse?"
+        a = "Compare sign-in records, session creation and later account actions. A single unusual login is insufficient."
+    elif row["category"] == "Releases":
+        q = "How would you verify a rollout?"
+        a = "Check the installed version against the release tag and compare a known test event before and after updating."
+    else:
+        q = "How would you check a claim in this report?"
+        a = "Trace it to the original evidence. Separate observed activity from the author’s interpretation and identify one alternative explanation."
+    return [("Daily challenge", f"“{title}” — {q}"), ("Challenge answer", a)]
 
 
 def study(rows, previous, day, weekly):
     if not rows:
         return []
-    term, q, a = LESSONS[day.toordinal() % len(LESSONS)]
-    focus = next((r for r in rows if r["category"] == "Stories"), rows[0])
-    lines = [
-        ("Daily challenge · " + term, q),
-        (
-            "Detection exercise",
-            f"Using “{focus['title']}”, name a log source, a field you would inspect and one benign explanation for a match.",
-        ),
-    ]
+    lines = challenge(highlights(rows)[0])
     if weekly:
         week = previous + rows
         days = len({r["date"] for r in week})
@@ -172,5 +149,4 @@ def study(rows, previous, day, weekly):
             if len(choices) == 3:
                 break
         lines.append(("Quiz answers", " · ".join(answers)))
-    lines.append(("Daily answer", a))
     return lines

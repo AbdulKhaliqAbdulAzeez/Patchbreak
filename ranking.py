@@ -5,7 +5,7 @@ import re
 from http.client import HTTPException
 from urllib.parse import urlsplit
 
-from editorial import relevance
+from editorial import PLATFORM, relevance
 from sources import fetch
 
 CVE = re.compile(r"\bCVE-\d{4}-\d+\b", re.IGNORECASE)
@@ -23,9 +23,9 @@ def ids(row):
 def enrich(rows, errors):
     targets = {}
     for r in rows:
-        if r["category"] == "Vulnerabilities":
-            for key in CVE.findall(r["title"].upper()):
-                targets.setdefault(key, []).append(r)
+        keys = {r["cve"]} if r.get("cve") else ids(r)
+        if len(keys) == 1:
+            targets.setdefault(next(iter(keys)), []).append(r)
     keys = sorted(targets)
     for i in range(0, len(keys), 60):
         try:
@@ -101,18 +101,29 @@ def select(rows, day, interests=(), previous=()):
             continue
         r = dict(original, also=[])
         text = (r["title"] + " " + r["summary"]).casefold()
+        if r["source"] == "NVD":
+            text = (r.get("product") or text).casefold()
         matches = [
             v
             for v in interests
-            if re.search(r"(?<!\w)" + re.escape(v.casefold()) + r"(?!\w)", text)
+            if v.casefold() not in r["source"].casefold()
+            and re.search(r"(?<!\w)" + re.escape(v.casefold()) + r"(?!\w)", text)
         ]
-        score = relevance(r) + 4 * r.get("epss", 0) + 2 * bool(matches)
+        platform = r["source"] == "NVD" and PLATFORM.search(
+            r.get("product") or r["summary"]
+        )
+        score = (
+            relevance(r) + 4 * r.get("epss", 0) + (2 if matches and not platform else 0)
+        )
         if r["source"] in ("CERT/CC", "CISA Advisories", "UK NCSC"):
             score += 1
-        labels = matches[:2]
+        r["priority"] = score
+        labels = ["Interest · " + ", ".join(matches[:2])] if matches else []
+        if r["category"] != "Vulnerabilities" and len(ids(r)) == 1:
+            labels.append(next(iter(ids(r))))
         if ids(r) & past:
             labels.append("Previously covered CVE")
-        if "epss" in r:
+        if "epss" in r and r["source"] == "NVD":
             labels.append(f"EPSS {r['epss']:.2%} · {r['epss_date']}")
         if labels:
             r["notes"] = " · ".join(labels)
@@ -143,7 +154,15 @@ def select(rows, day, interests=(), previous=()):
         groups[topic].append(r)
         used.add(r["source"])
 
-    for _, r in sorted(candidates, key=lambda pair: -pair[0]):
+    for _, r in sorted(
+        candidates,
+        key=lambda pair: (
+            -pair[0],
+            -relevance(pair[1]),
+            pair[1]["title"],
+            pair[1]["url"],
+        ),
+    ):
         consider(r, True)
     for r in deferred:
         consider(r, False)

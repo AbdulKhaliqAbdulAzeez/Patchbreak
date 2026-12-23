@@ -2,11 +2,14 @@
 
 import json
 import re
+import time
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from html import unescape
+from http.client import HTTPException
+from urllib.error import HTTPError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from zoneinfo import ZoneInfo
@@ -104,7 +107,19 @@ class SecureRedirect(HTTPRedirectHandler):
 
 
 def fetch(url):
-    request = Request(url, headers={"User-Agent": "Patchbreak/1.0"})
+    for delay in (1, 2, None):
+        try:
+            return fetch_once(url)
+        except (HTTPException, OSError) as exc:
+            if delay is None or (
+                isinstance(exc, HTTPError) and exc.code not in (408, 500, 502, 503, 504)
+            ):
+                raise
+            time.sleep(delay)
+
+
+def fetch_once(url):
+    request = Request(url, headers={"User-Agent": "Patchbreak/1.1"})
     with build_opener(SecureRedirect).open(request, timeout=15) as response:
         data = response.read(16_000_001)
     if len(data) > 16_000_000:
@@ -113,7 +128,46 @@ def fetch(url):
 
 
 def clean(value):
-    return " ".join(unescape(re.sub("<[^>]*>", " ", value)).split())
+    text = " ".join(unescape(re.sub("<[^>]*>", " ", value)).split())
+    text = re.sub(r"\s+([.,;:!?])", r"\1", text)
+    return re.sub(
+        r"\s+The post .+? appeared first on .*$", "", text, flags=re.IGNORECASE
+    ).removesuffix(" [...]")
+
+
+def product_name(v, desc):
+    products = set()
+    for config in v.get("configurations", []):
+        for node in config.get("nodes", []):
+            for match in node.get("cpeMatch", []):
+                parts = match.get("criteria", "").split(":")
+                if match.get("vulnerable") and len(parts) > 4 and "*" not in parts[3:5]:
+                    products.add(" ".join(parts[3:5]).replace("_", " "))
+    if len(products) == 1:
+        return next(iter(products))
+    # Only use recognizable product phrases, never the first arbitrary words.
+    desc = re.sub(
+        r"^(?:An issue|Use after free|A vulnerability|A flaw) in ",
+        "",
+        desc,
+        flags=re.IGNORECASE,
+    )
+    for pattern in (
+        r"^(?:The )?(.{2,78}?WordPress plugin)\b",
+        r"^(?:A (?:security )?(?:vulnerability|weakness) (?:has been|was) (?:detected|found|identified) in |)([A-Z][\w.-]*(?: [\w-]+){0,3}?) (?:v?\d+\.\d+|before \d|through \d)",
+        r"^(.{2,60}?) (?:contains|allows|is vulnerable to)\b",
+    ):
+        found = re.search(pattern, desc)
+        if found:
+            name = found[1]
+            if re.search(
+                r"^(?:This|An? |The vulnerability|Use after free|Improper |Missing |Unspecified )",
+                name,
+                re.IGNORECASE,
+            ):
+                return ""
+            return name
+    return ""
 
 
 def item(day, source, title, url, summary, category="Vulnerabilities", **extra):
@@ -204,8 +258,19 @@ def feed(day, source):
             )
             if category == "Video" and future_episode(day, title):
                 continue
+            if category == "Releases":
+                point = re.search(
+                    r"<li\b[^>]*>(.*?)</li>", summary, re.IGNORECASE | re.DOTALL
+                )
+                if point:
+                    summary = point[1]
+                summary = re.sub(
+                    r"^(?:Manager )?Fixed Fixed ", "Fixed ", clean(summary)
+                )
             if updated:
-                title = f"{source} · Release updated · {title}"
+                if not title.casefold().startswith(source.casefold()):
+                    title = f"{source} {title}"
+                title += " · Release updated"
             yield item(day, source, title, link.strip(), summary, category)
 
 
@@ -220,6 +285,8 @@ def kev(day):
                 "https://www.cisa.gov/known-exploited-vulnerabilities-catalog?search="
                 + cid,
                 v["shortDescription"] + " " + v["requiredAction"],
+                product=v["vulnerabilityName"],
+                cve=cid,
             )
 
 
@@ -259,7 +326,14 @@ def nvd(day):
             )
             level = "Critical" if score >= 9 else "High"
             yield item(
-                day, "NVD", f"{cid} · {level} CVSS {score}", link, desc, score=score
+                day,
+                "NVD",
+                f"{cid} · {level} CVSS {score}",
+                link,
+                desc,
+                score=score,
+                product=product_name(v, desc),
+                cve=cid,
             )
         params["startIndex"] += len(page["vulnerabilities"])
         if params["startIndex"] >= page["totalResults"]:
@@ -286,6 +360,13 @@ def collect(day, disabled=()):
         for name, job in jobs.items():
             try:
                 rows.extend(job.result())
-            except (OSError, ValueError, KeyError, TypeError, ET.ParseError) as exc:
+            except (
+                HTTPException,
+                OSError,
+                ValueError,
+                KeyError,
+                TypeError,
+                ET.ParseError,
+            ) as exc:
                 errors.append(f"{name}: {exc}")
     return rows, errors

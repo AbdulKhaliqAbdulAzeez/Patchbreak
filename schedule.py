@@ -22,7 +22,14 @@ if __name__ == "__main__":
         if due(now, opts["time"], stamp.read_text() if stamp.exists() else ""):
             stamp.write_text(str(now.date()))
             result = subprocess.run(
-                [sys.executable, "patchbreak.py", "--output", "/data", "--email"],
+                [
+                    sys.executable,
+                    "patchbreak.py",
+                    "--output",
+                    "/data",
+                    "--email",
+                    "--scheduled",
+                ],
                 check=False,
             )
             if result.returncode:

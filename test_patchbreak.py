@@ -162,7 +162,7 @@ class Briefing(unittest.TestCase):
         page = render(groups, [], self.day, self.now)
         self.assertIn('role="presentation"', page)
         self.assertIn("max-width:660px", page)
-        self.assertNotIn("<style>", page)
+        self.assertIn("prefers-color-scheme: dark", page)
         self.assertIn("Read the story", page)
         self.assertEqual(len(groups["Stories"]), 1)
         self.assertNotIn(

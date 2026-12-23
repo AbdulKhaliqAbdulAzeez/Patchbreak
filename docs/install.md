@@ -61,7 +61,7 @@ For another provider, use its SMTP host and port. Add a `username` field if the 
 
 ## 4. Send a test and verify the schedule
 
-Each start sends a real copy of yesterday’s briefing.
+The first start attempts real delivery of yesterday’s briefing. Later starts skip the edition if SMTP already accepted it. If the server disconnected during submission, check the inbox and journal before trying again.
 
 ```sh
 sudo systemctl start patchbreak.service
@@ -105,3 +105,10 @@ Starting the worker after the configured time can send immediately. It records o
 ## Delivery checks
 
 The systemd archive includes `health.json` with the latest completed collection time, warnings and pick count. Check the journal if the timestamp is stale. A failed email run leaves a pending marker. The next successful email flags the earlier unconfirmed delivery. This is a delayed warning, so a continuing outage requires checking the logs.
+
+
+## Retry policy in 1.1
+
+Both schedulers use the same worker. It makes up to three attempts per feed for network errors and selected temporary HTTP failures. SMTP setup failures and explicit temporary SMTP rejections can also be retried up to three times. Authentication failures with permanent rejection codes stop immediately. Correct the settings before restarting the service.
+
+For scheduled delivery, the worker creates a dated `.delivery` file immediately before submission. Explicit rejection releases the reservation. If the SMTP acknowledgement is lost, the reservation remains and the worker refuses to send that edition automatically again. Check the inbox and server logs before removing any unresolved reservation. This guard is local to the archive directory. Manual CLI runs using `--email` without `--scheduled` bypass it.
